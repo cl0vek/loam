@@ -1,0 +1,70 @@
+// protoc-cave: generate Cave source for the messages and enums of a .proto
+// file, protoc-plugin style.
+//
+//     protoc-cave FILE.proto [IMPORT.proto ...] > file_pb.cave
+//
+// The first file is the one generated. Every further file is loaded under
+// the path given, so an `import "dir/other.proto";` statement is satisfied
+// by passing `dir/other.proto`. The well-known types (google/protobuf/*.proto)
+// are built in. Types used from imported files are generated into the same
+// module, so the output needs only loam (`--dep loam=...`).
+
+fn fail(what: &str, detail: &[u8]) -> i32 {
+    var msg = std::bytes_from_str("protoc-cave: ")
+    std::append_str(&mut msg, what)
+    std::append_byte_slice(&mut msg, detail)
+    push(msg, '\n')
+    let w = fs::write_all(2, &msg)
+    return 1
+}
+
+fn main() -> i32 {
+    if args::count() < 2 {
+        let w = fs::write_str(2, "usage: protoc-cave FILE.proto [IMPORT.proto ...] > out.cave\n")
+        return 2
+    }
+    var s = loam::schema_new()
+    var first = -1
+    for i in 1..args::count() {
+        var path: bytes = seq_new()
+        let got = args::get(i, &mut path)
+        match fs::read_all_bytes(&path) {
+            Ok(text) => {
+                match loam::add_file(&mut s, &path, &text) {
+                    Ok(f) => {
+                        if first < 0 {
+                            first = f
+                        }
+                    }
+                    Err(e) => {
+                        var d: bytes = seq_new()
+                        loam::append_error(&mut d, &e)
+                        return fail("", &d)
+                    }
+                }
+            }
+            Err(e) => { return fail("cannot read ", &path) }
+        }
+    }
+    match loam::link(&mut s) {
+        Ok(n) => { }
+        Err(e) => {
+            var d: bytes = seq_new()
+            loam::append_error(&mut d, &e)
+            return fail("", &d)
+        }
+    }
+    var out: bytes = seq_new()
+    match loam::generate_cave(&s, first, &mut out) {
+        Ok(n) => { }
+        Err(e) => {
+            var d: bytes = seq_new()
+            loam::append_error(&mut d, &e)
+            return fail("", &d)
+        }
+    }
+    if !fs::write_all(1, &out) {
+        return 1
+    }
+    return 0
+}

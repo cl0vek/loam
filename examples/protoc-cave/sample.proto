@@ -1,0 +1,52 @@
+// The schema behind tests/sample_pb.cave (regenerate with
+// examples/protoc-cave after changing either loam's generator or this file).
+syntax = "proto3";
+
+package demo;
+
+import "google/protobuf/timestamp.proto";
+
+enum Status {
+  STATUS_UNKNOWN = 0;
+  ACTIVE = 1;
+  SUSPENDED = 2;
+}
+
+message Address {
+  string street = 1;
+  string city = 2;
+  uint32 zip = 3;
+}
+
+message Person {
+  string name = 1;
+  int32 id = 2;
+  string email = 3;
+  repeated string phones = 4;
+  Address home = 5;
+  repeated Address others = 6;
+  Status status = 7;
+  map<string, int64> scores = 8;
+  oneof contact {
+    string handle = 9;
+    Address office = 10;
+  }
+  optional double balance = 11;
+  bytes avatar = 12;
+  repeated sint64 deltas = 13;
+  fixed64 big = 14;
+  float ratio = 15;
+  bool verified = 16;
+  message Note {
+    int64 at = 1;
+    string text = 2;
+  }
+  repeated Note notes = 17;
+  map<int32, Note> pinned = 18;
+  google.protobuf.Timestamp born = 19;
+  repeated int32 ranks = 20 [packed = false];
+}
+
+message AddressBook {
+  repeated Person people = 1;
+}

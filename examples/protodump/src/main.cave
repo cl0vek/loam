@@ -1,0 +1,98 @@
+// protodump: print a binary protobuf message as text format.
+//
+//     protodump FILE.proto MESSAGE [IMPORT.proto ...] < message.bin
+//     protodump --raw < message.bin
+//
+// MESSAGE is a full name (`pkg.Outer.Inner`). Fields the schema does not
+// know are printed by number, as protoc --decode does. With --raw no schema
+// is used and every field is printed by number (protoc --decode_raw).
+
+fn fail(what: &str, detail: &[u8]) -> i32 {
+    var msg = std::bytes_from_str("protodump: ")
+    std::append_str(&mut msg, what)
+    std::append_byte_slice(&mut msg, detail)
+    push(msg, '\n')
+    let w = fs::write_all(2, &msg)
+    return 1
+}
+
+fn error_text(e: &loam::Error) -> bytes {
+    var d: bytes = seq_new()
+    loam::append_error(&mut d, e)
+    return d
+}
+
+fn main() -> i32 {
+    var first: bytes = seq_new()
+    if args::count() < 2 || !args::get(1, &mut first) {
+        let w = fs::write_str(2, "usage: protodump FILE.proto MESSAGE [IMPORT.proto ...] < message.bin\n       protodump --raw < message.bin\n")
+        return 2
+    }
+    var input: bytes = seq_new()
+    match fs::read_stdin(&mut input) {
+        Ok(n) => { }
+        Err(e) => { return fail("cannot read standard input", &first) }
+    }
+    var s = loam::schema_new()
+    var msgname: bytes = seq_new()
+    if std::bytes_eq_str(&first, "--raw") {
+        // An empty message type: every field is unknown and printed by number.
+        let empty = std::bytes_from_str("syntax = \"proto3\"; message Raw {}")
+        match loam::parse_schema("raw.proto", &empty) {
+            Ok(r) => { s = r }
+            Err(e) => {
+                let d = error_text(&e)
+                return fail("", &d)
+            }
+        }
+        msgname = std::bytes_from_str("Raw")
+    } else {
+        if args::count() < 3 || !args::get(2, &mut msgname) {
+            let w = fs::write_str(2, "usage: protodump FILE.proto MESSAGE [IMPORT.proto ...] < message.bin\n")
+            return 2
+        }
+        for i in 1..args::count() {
+            if i == 2 {
+                continue
+            }
+            var path: bytes = seq_new()
+            let got = args::get(i, &mut path)
+            match fs::read_all_bytes(&path) {
+                Ok(text) => {
+                    match loam::add_file(&mut s, &path, &text) {
+                        Ok(f) => { }
+                        Err(e) => {
+                            let d = error_text(&e)
+                            return fail("", &d)
+                        }
+                    }
+                }
+                Err(e) => { return fail("cannot read ", &path) }
+            }
+        }
+        match loam::link(&mut s) {
+            Ok(n) => { }
+            Err(e) => {
+                let d = error_text(&e)
+                return fail("", &d)
+            }
+        }
+    }
+    let msg = loam::find_message(&s, &msgname)
+    if msg < 0 {
+        return fail("no message named ", &msgname)
+    }
+    match loam::decode(&s, msg, &input) {
+        Ok(m) => {
+            let text = loam::to_text(&s, &m)
+            if !fs::write_all(1, &text) {
+                return 1
+            }
+            return 0
+        }
+        Err(e) => {
+            let d = error_text(&e)
+            return fail("", &d)
+        }
+    }
+}
